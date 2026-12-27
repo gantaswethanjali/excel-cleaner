@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Excel cleaner</title>
+<meta name="description" content="Upload a messy Excel or CSV file and get a clean one back, with every change listed. The file stays on your device.">
+<meta property="og:title" content="Excel cleaner">
+<meta property="og:description" content="Upload a messy Excel or CSV file and get a clean one back, with every change listed. The file stays on your device.">
+<meta property="og:image" content="https://gantaswethanjali.github.io/excel-cleaner/preview.png">
+<meta property="og:url" content="https://gantaswethanjali.github.io/excel-cleaner/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#0c0c0c,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d9d9d9,#383838);--field:light-dark(#b8f5d0,#143524);--fink:light-dark(#0c0c0c,#d9fbe6);--hit:light-dark(#d3f9e1,#1b4a32);--focus:light-dark(#0b7a43,#7be3a8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;letter-spacing:-.02em}
+h2{font-size:22px}p{margin:0}
+button,select,.pick,input[type=number]{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:9px 16px;border:1.5px solid currentColor;border-radius:4px;background:none;color:inherit}
+button,select,.pick{cursor:pointer}.solid,.pick{background:var(--ink);color:var(--bg);border-color:var(--ink);display:inline-block}
+select{max-width:min(100%,340px)}
+option{color:#0c0c0c;background:#fff}
+:focus-visible,.pick:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pad{padding-inline:max(3.5vw,16px)}[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main id="app">
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.top>div{padding-block:clamp(20px,3.5vw,44px)}
+.left{background:var(--field);color:var(--fink)}.left h1{font-size:22px}
+.big{font-size:clamp(72px,12vw,150px);line-height:.95;margin-top:14px}
+.left p{max-width:46ch;overflow-wrap:anywhere;margin-top:6px}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.drag .left{outline:4px dashed currentColor;outline-offset:-12px}
+#log{list-style:none;margin:12px 0 0;padding:0}#log li{display:grid;grid-template-columns:minmax(48px,auto) minmax(0,1fr);gap:12px;align-items:baseline;padding:7px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#log b{font:700 22px "Space Grotesk",Inter,sans-serif}
+@media(max-width:640px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="top">
+ <div class="left pad">
+  <h1>Excel cleaner</h1>
+  <div class="big" id="count">–</div>
+  <p id="lead" role="status">Loading the cleaner</p>
+  <div class="acts"><label class="pick">Choose your file<input class="sr" id="file" type="file" accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.csv,.tsv"></label><button id="all" hidden></button><button id="save">Download clean Excel</button></div>
+  <p id="say" role="status"></p>
+  <p>Excel or CSV, one file at a time, up to 20 MB. It’s read on this device and never uploaded, and your original isn’t changed.</p>
+ </div>
+ <div class="pad"><h2>What was cleaned</h2><ul id="log"></ul></div>
+</section>
+<style>
+.band{border-top:1.5px solid var(--ink);padding-block:14px;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+.band p{flex:1 1 320px;overflow-wrap:anywhere}
+.band label{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.band input[type=checkbox]{width:22px;height:22px;accent-color:#0b7a43}
+.band input[type=number]{width:104px}
+#busy{position:fixed;inset:auto 16px 16px auto;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:4px;font-weight:600;z-index:5}
+#fixes{background:var(--field);color:var(--fink)}#fixlist{display:flex;flex-wrap:wrap;gap:10px 22px;flex:1 1 320px}
+#warn{background:var(--ink);color:var(--bg)}
+</style>
+<div class="band pad" id="warn" hidden><p id="warntext"></p><button id="day">Day first (31/12)</button><button id="month">Month first (12/31)</button></div>
+<div class="band pad"><label id="sheetbox">Sheet shown <select id="sheet"></select></label><p id="where"></p><button id="fix" aria-expanded="false" aria-controls="range">Not right? Change it</button></div>
+<form class="band pad" id="range" hidden>
+ <label>Column names are in row <input id="rh" type="number" min="0" inputmode="numeric"></label>
+ <label>Data starts at row <input id="rf" type="number" min="1" inputmode="numeric"></label>
+ <label>Data ends at row <input id="rl" type="number" min="1" inputmode="numeric"></label>
+ <button class="solid">Use these rows</button><button type="button" id="auto">Find them for me</button><p id="rsay" role="status">Use 0 if the file has no column names.</p>
+</form>
+<div class="band pad" id="idband">
+ <label>Unique ID column <select id="idc"></select></label>
+ <label id="id2box">together with <select id="id2"></select></label>
+ <p id="idsay" role="status"></p>
+ <label>Ignore when finding copies <select id="skip"></select></label>
+</div>
+<div class="band pad">
+ <label>Dates <select id="dates"><option value="auto">Work it out</option><option value="day">Day first</option><option value="month">Month first</option></select></label>
+ <label>Blank text <select id="blanks"><option value="Unknown">Write Unknown</option><option value="NULL">Write NULL</option><option value="N/A">Write N/A</option><option value="">Leave empty</option></select></label>
+ <label>Blank numbers and dates <select id="gaps"><option value="">Leave empty (best for dashboards)</option><option value="NULL">Write NULL</option><option value="Unknown">Write Unknown</option></select></label>
+ <label><input type="checkbox" id="copies" checked> Take out exact copies</label>
+ <label><input type="checkbox" id="chars" checked> Remove unwanted characters</label>
+ <label><input type="checkbox" id="spelling" checked> Write each name one way</label>
+ <label><input type="checkbox" id="issues" checked> Add a column listing each row’s issues</label>
+ <label id="rowbox"><input type="checkbox" id="rowno" checked> Add original Excel row number</label>
+ <label id="longbox"><input type="checkbox" id="long" checked> Add a dashboard sheet, one value per row</label>
+</div>
+<style>
+.tabs{border-top:1.5px solid var(--ink);display:flex;flex-wrap:wrap}
+.tabs button{border:0;border-radius:0;padding:12px 18px;border-bottom:4px solid transparent}
+.tabs button[aria-selected=true]{border-color:var(--focus)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding-block:10px;border-top:1px solid var(--line);font-size:14px}
+.bar button{font-size:14px;padding:6px 12px}
+#kinds{justify-content:flex-start}#kinds button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar mark{background:var(--hit);color:inherit;padding:2px 6px}.bar em{font-style:normal;padding:1px 6px;border:2px solid var(--focus)}
+#grid{overflow:auto;max-height:max(420px,75vh);border-block:1px solid var(--line)}
+table{border-collapse:separate;border-spacing:0;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{border:solid var(--line);border-width:0 1px 1px 0;padding:7px 11px;text-align:start;white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+thead th{position:sticky;top:0;background:var(--ink);color:var(--bg);z-index:1}
+tr.kept td{border-bottom:1.5px solid var(--ink)}td.n{text-align:end}td.c{background:var(--hit)}td.q{box-shadow:inset 0 0 0 2px var(--focus)}
+#grid table{min-width:100%}
+.words td{white-space:normal;max-width:none}.words{width:100%}.words td button{font-size:14px;min-height:36px;padding:4px 10px}
+.none{padding-block:28px}
+.foot{padding-block:18px 32px;color:var(--soft);font-size:14px}.foot a{color:inherit}.foot p{max-width:75ch}
+</style>
+<div class="band pad" id="fixes" hidden><h2>Repairs</h2><span id="fixlist"></span><button id="fixall" class="solid">Do all repairs</button></div>
+<div class="tabs pad" role="tablist"></div>
+<div class="bar pad"><span id="hint"></span><span id="pager"><button id="prev">Earlier rows</button> <button id="next">Later rows</button></span></div>
+<div class="bar pad" id="kinds" hidden></div>
+<div id="grid" tabindex="0" role="tabpanel" aria-label="Preview"></div>
+<div class="foot pad"><p>The cleaner fixes what is safe to fix and lists the rest under Needs checking. Amounts are never guessed. Blanks are filled only if you turn on a repair, and only from what the file itself shows. Files with several tables on one sheet, or column names spread over two rows, need tidying by hand first.</p><p>Made by <a href="https://gantaswethanjali.github.io/">Swethanjali Ganta</a>. Excel reading by SheetJS (Apache 2.0).</p></div>
+</main><div id="busy" role="status" hidden>Working</div>
+<script src="https://cdn.jsdelivr.net/npm/@e965/xlsx@0.20.3/dist/xlsx.full.min.js"></script>
+<script src="engine.js"></script>
+<script src="clean.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), num = n => n.toLocaleString('en-GB');
+const PAGE = 100, S = { sheets: [], i: 0, name: '', sample: true, range: null, back: new Set(), tab: 'clean', page: 0, R: null }, hosted = !!window.claude;
+let saver = null;
+
+function sampleBook() {
+  const shop = ['Kochi', 'Chennai', 'Bengaluru'], item = ['Tea', 'Coffee', 'Snacks', 'Juice'], rows = [['Monthly sales report'], ['Prepared for the January review'], [], ['S.No', 'Order ID', 'Order  date', 'Shop', 'Item', 'Qty', 'Price', 'Amount']];
+  for (let i = 0; i < 36; i++) { const q = 1 + i * 7 % 9, p = [40, 60, 85, 95][i % 4]; rows.push([i + 1, `OR-${1101 + i}`, 46023 + (i * 3 >> 2), shop[(i * 2 + (i >> 3)) % 3], item[i % 4], q, p, q * p]); }
+  const R = n => rows[n - 1], day = n => { const d = new Date((n - 25569) * 864e5); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()}`; };
+  for (const n of [6, 7, 8, 25, 30]) R(n)[2] = day(R(n)[2]);
+  for (const n of [9, 14, 21]) R(n)[7] = R(n)[7].toLocaleString('en-GB') + '.00';
+  R(11)[3] = R(11)[3].toUpperCase(); R(18)[3] = R(18)[3] + '  '; R(23)[3] = R(23)[3].toLowerCase(); R(27)[3] = null; R(33)[5] = null; R(16)[7] += 200; R(29)[1] = R(28)[1];
+  rows.splice(20, 0, [...R(13)]); R(21)[0] = 99;
+  rows.push(['Total', null, null, null, null, null, null, rows.slice(4).reduce((a, r) => a + (parseFloat(String(r[7]).replace(/,/g, '')) || 0), 0)], [], ['Figures are provisional']);
+  const ws = XLSX.utils.aoa_to_sheet(rows); rows.forEach((r, i) => { if (i > 3 && typeof r[2] === 'number') ws['C' + (i + 1)].z = 'dd/mm/yyyy'; });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'January'); return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+}
+function load(bytes, name, sample) {
+  const sheets = openFile(XLSX, new Uint8Array(bytes), name); if (!sheets.length) throw new Error('empty');
+  Object.assign(S, { sheets, name, sample, per: [], fix: {}, i: sheets.reduce((b, s, i) => s.auto.score > sheets[b].auto.score ? i : b, 0), range: null });
+  $('dates').value = 'auto'; S.id = S.skip = 'auto'; $('range').hidden = true; $('fix').setAttribute('aria-expanded', false); $('say').textContent = ''; fresh();
+}
+const opts = i => ({ ...(S.per[i] || {}), blanks: $('blanks').value, gaps: $('gaps').value, ...S.fix, chars: $('chars').checked, copies: $('copies').checked, spelling: $('spelling').checked });
+function fresh() { S.back = new Set(); S.tab = 'clean'; run(); }
+// Show “Working” first, so a click on a big file gets an answer straight away
+function later(f) { $('busy').hidden = false; requestAnimationFrame(() => setTimeout(() => { try { f(); } finally { $('busy').hidden = true; } })); }
+function run() {
+  S.page = 0; S.kind = '';
+  S.per[S.i] = { range: S.range, id: S.id, skip: S.skip, dates: $('dates').value, back: S.back }; // remembered for each sheet
+  S.R = cleanSheet(S.sheets[S.i], opts(S.i));
+  const R = S.R, sh = S.sheets[S.i], r = R.range;
+  $('count').textContent = num(R.keep.length);
+  $('lead').textContent = `clean ${R.keep.length === 1 ? 'row' : 'rows'} ready from ${S.sheets.length > 1 ? `sheet “${sh.name}” of ` : ''}${S.sample ? 'the sample file, which is made up' : S.name}. ${R.review.length ? `${num(R.review.length)} ${R.review.length === 1 ? 'thing needs' : 'things need'} checking.` : 'Nothing needs checking.'}${R.manyCopies ? ' Many rows were taken out as copies, so look at Removed rows first.' : ''}`;
+  $('log').innerHTML = R.log.length ? R.log.map(l => { const m = l.text.match(/^([\d,]+) (.*)$/); return `<li><b>${m[1]}</b><span>${esc(m[2])}</span></li>`; }).join('') : '<li><b>0</b><span>changes. The table was already clean.</span></li>';
+  $('where').textContent = `Table found: ${S.sheets.length > 1 ? `sheet “${sh.name}”, ` : ''}Excel rows ${num(r.first + 1)} to ${num(r.last + 1)}, ${r.head < 0 ? 'with no column names' : `column names in row ${r.head + 1}`}.${R.skipped.length ? ` ${num(R.skipped.length)} other ${R.skipped.length === 1 ? 'row was' : 'rows were'} left out.` : ''}`;
+  $('all').hidden = S.sheets.length < 2; $('all').textContent = `Download all ${S.sheets.length} sheets`; $('save').textContent = S.sheets.length < 2 ? 'Download clean Excel' : `Only “${sh.name.length > 18 ? sh.name.slice(0, 17) + '…' : sh.name}”`;
+  $('sheetbox').hidden = S.sheets.length < 2; $('sheet').innerHTML = S.sheets.map((s, i) => `<option value="${i}" ${i === S.i ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  $('rh').value = r.head + 1; $('rf').value = r.first + 1; $('rl').value = r.last + 1;
+  $('warn').hidden = !R.dateNote || (R.dateNote === 'unclear' && $('dates').value !== 'auto') || $('dates').value !== 'auto';
+  $('warntext').textContent = R.dateNote === 'mixed' ? `This file mixes day-first and month-first dates. They were read ${R.monthFirst ? 'month' : 'day'} first. Which is right?` : 'Dates like 3/4/2026 could mean 3 April or 4 March. They were read as 3 April. Which is right?';
+  $('longbox').hidden = !R.wide; $('rowbox').hidden = R.tagCols.length > 0;
+  const list = (v, first) => first.concat(R.cols.map(c => [String(c), R.heads[c]])).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  $('idc').innerHTML = list(S.id.split('+')[0], [['auto', R.autoIds.length ? `Found: ${R.autoIds.map(c => R.heads[c]).join(' + ')}` : 'None found'], ['new', 'Make a new ID for me'], ['none', 'No unique ID']]);
+  $('skip').innerHTML = list(S.skip, [['auto', S.skip === 'auto' && R.serial >= 0 ? `Found: ${R.heads[R.serial]}` : S.skip === 'auto' ? 'Nothing' : 'Work it out'], ['-1', 'Nothing, compare every column']]);
+  $('id2box').hidden = !/^\d/.test(S.id); $('id2').innerHTML = list(S.id.split('+')[1] || '', [['', 'nothing else']]);
+  const k = R.idCheck;
+  $('idsay').innerHTML = R.newId ? `<b>Every row gets its own number</b>, 1 to ${num(R.keep.length)}, in a new first column.` : !k.cols.length ? 'No ID is being checked. Pick the column that should be different on every row, or make a new one.' : !k.repeat.length && !k.blank.length ? `<b>All ${num(R.keep.length)} rows have their own ${esc(k.name)}.</b>` : `<b>${esc(k.name)} is not unique yet:</b> ${[k.values ? `${num(k.values)} ${k.values === 1 ? 'value is' : 'values are'} repeated` : '', k.blank.length ? `${num(k.blank.length)} ${k.blank.length === 1 ? 'row is' : 'rows are'} blank` : ''].filter(Boolean).join(' and ')}. See Needs checking.`;
+  const f = R.can, box = (k, t) => `<label><input type="checkbox" data-f="${k}" ${S.fix[k] ? 'checked' : ''}> ${esc(t)}</label>`;
+  $('fixlist').innerHTML = [f.fill && box('fill', `Fill ${say(f.fill, 'blank', 'blanks')} the file can prove`), f.mail && box('mail', `Put the @ back in ${say(f.mail, 'email', 'emails')}`), f.same.length && box('same', f.same.map(s => `Use ${s.v} for ${num(s.n)} blank ${s.h}`).join(', ')), f.aside && box('aside', `Empty ${say(f.aside, 'impossible value', 'impossible values')}`)].filter(Boolean).join('');
+  $('fixes').hidden = !$('fixlist').innerHTML; $('fixall').hidden = [...$('fixlist').querySelectorAll('input')].every(i => i.checked);
+  tabs(); table();
+}
+const TABS = [['clean', 'Clean data', R => R.keep.length], ['review', 'Needs checking', R => R.review.length], ['removed', 'Removed rows', R => R.removed.length], ['skipped', 'Left out', R => R.skipped.length]];
+function tabs() { document.querySelector('.tabs').innerHTML = TABS.map(t => `<button role="tab" data-t="${t[0]}" aria-selected="${S.tab === t[0]}">${t[1]} (${num(t[2](S.R))})</button>`).join(''); }
+function table() {
+  const R = S.R, own = R.tagCols.length > 0, extra = !own || R.tagCols.length > 1 || R.tagCols[0] !== R.cols[0], idName = own ? esc(R.tagName) : 'Excel row', key = r => own ? R.idOf(r) || `Blank (Excel row ${r + 1})` : r + 1, kc = r => extra ? `<td class="n">${esc(key(r))}</td>` : '', all = { clean: R.keep, review: S.kind ? R.review.filter(f => f.type === S.kind) : R.review, removed: R.removed, skipped: R.skipped }[S.tab], from = S.page * PAGE, part = all.slice(from, from + PAGE); let h = '';
+  const cell = (r, c, q) => { const x = R.G[r][c], k = r + ':' + c, ch = R.changed.has(k), old = R.changed.get(k); return `<td class="${x && x.k === 'num' ? 'n ' : ''}${ch ? 'c ' : ''}${q && q.has(k) ? 'q' : ''}"${ch ? ` title="Was: ${esc(old === '' ? 'blank' : JSON.stringify(old))}"` : ''}>${x ? esc(String(x.s).slice(0, 120)) : ''}</td>`; };
+  const head = a => `<thead><tr>${a.map(x => `<th>${esc(x)}</th>`).join('')}</tr></thead>`, cs = R.cols.slice(0, 80), hs = cs.map(c => R.heads[c]);
+  if (S.tab === 'clean') { const q = new Set(), on = new Set(part); for (const f of R.review) if (f.type !== 'dup' || f.cols.length === 1) for (const r of f.rows) if (on.has(r - 1)) (f.type === 'total' ? f.cols.slice(0, 1) : f.cols).forEach(c => q.add(r - 1 + ':' + c)); h = `<table>${head([...(extra ? [own ? R.tagName : 'Excel row'] : []), ...(R.newId ? ['New ID'] : []), ...hs])}<tbody>${part.map((r, i) => `<tr>${kc(r)}${R.newId ? `<td class="n c">${num(from + i + 1)}</td>` : ''}${cs.map(c => cell(r, c, q)).join('')}</tr>`).join('')}</tbody></table>`; }
+  if (S.tab === 'removed') h = `<table>${head(['', 'Why', ...(extra ? [own ? R.tagName : 'Excel row'] : []), ...hs])}<tbody>${part.map(x => `<tr class="out"><td><button data-back="${x.r}">Put back</button></td><td>Removed. ${esc(x.why)}</td>${kc(x.r)}${cs.map(c => cell(x.r, c)).join('')}</tr>${x.of < 0 ? '' : `<tr class="kept"><td></td><td>Kept, for comparison</td>${kc(x.of)}${cs.map(c => cell(x.of, c)).join('')}</tr>`}`).join('')}</tbody></table>`;
+  if (S.tab === 'review') h = `<table class="words">${head([own ? R.tagName : 'Excel row', 'Problem', 'Why'])}<tbody>${part.map(f => `<tr><td class="n">${esc(key(f.row - 1))}</td><td><b>${esc(f.title)}</b></td><td>${esc(f.detail)}</td></tr>`).join('')}</tbody></table>`;
+  if (S.tab === 'skipped') h = `<table class="words">${head(['Excel row', 'Text outside the table'])}<tbody>${part.map(x => `<tr><td class="n">${x.r + 1}</td><td>${esc(x.text)}</td></tr>`).join('')}</tbody></table>`;
+  $('grid').innerHTML = all.length ? h : `<p class="none pad">${{ clean: 'No rows left.', review: 'Nothing needs checking.', removed: 'No rows were removed.', skipped: 'Nothing was left out.' }[S.tab]}</p>`;
+  $('grid').scrollTop = 0;
+  const kinds = TYPES.map(([k, t]) => [k, t, R.review.filter(f => f.type === k).length]).filter(k => k[2]);
+  $('kinds').hidden = S.tab !== 'review' || kinds.length < 2; $('kinds').innerHTML = [['', 'All', R.review.length], ...kinds].map(k => `<button data-k="${k[0]}" aria-pressed="${(S.kind || '') === k[0]}">${k[1]} (${num(k[2])})</button>`).join('');
+  $('hint').innerHTML = { clean: '<mark>Green</mark> was changed. <em>Outlined</em> needs checking.' + (own ? '' : ' This file has no column that is different on every row, so rows are named by their Excel row number.'), review: `Find each row by its ${idName}. Fix it in your original file, then choose the file again.`, removed: S.back.size ? `<button id="undo">Undo ${S.back.size} put back</button>` : 'Each removed copy is shown above the row it matched. If it is really a separate entry, put it back.', skipped: 'Titles, notes and information rows found around the table.' }[S.tab];
+  $('pager').hidden = all.length <= PAGE; $('prev').disabled = !S.page; $('next').disabled = from + PAGE >= all.length;
+}
+document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.t; S.page = 0; tabs(); table(); document.querySelector(`[data-t=${S.tab}]`).focus(); };
+$('kinds').onclick = e => { const b = e.target.closest('button'); if (b) { S.kind = b.dataset.k; S.page = 0; table(); } };
+$('prev').onclick = () => { S.page--; table(); }; $('next').onclick = () => { S.page++; table(); };
+$('grid').onclick = e => { const b = e.target.closest('[data-back]'); if (b) { S.back.add(+b.dataset.back); later(run); } };
+$('hint').onclick = e => { if (e.target.id === 'undo') { S.back.clear(); later(run); } };
+const keep = ['blanks', 'gaps', 'chars', 'issues', 'copies', 'spelling', 'rowno', 'long'];
+try { const o = JSON.parse(localStorage.getItem('cleaner') || '{}'); for (const k of keep) if (k in o) typeof o[k] === 'boolean' ? $(k).checked = o[k] : $(k).value = o[k]; } catch {}
+for (const k of ['dates', ...keep]) $(k).onchange = () => { try { localStorage.setItem('cleaner', JSON.stringify(Object.fromEntries(keep.map(k => [k, $(k).type === 'checkbox' ? $(k).checked : $(k).value])))); } catch {} if (S.R && k !== 'rowno' && k !== 'long' && k !== 'issues') later(run); };
+$('fixlist').onchange = e => { S.fix[e.target.dataset.f] = e.target.checked; later(run); };
+$('fixall').onclick = () => { S.fix = { fill: true, mail: true, same: true, aside: true }; later(run); };
+$('idc').onchange = e => { S.id = e.target.value; later(run); };
+$('id2').onchange = e => { S.id = S.id.split('+')[0] + (e.target.value ? '+' + e.target.value : ''); later(run); };
+$('skip').onchange = e => { S.skip = e.target.value; S.back.clear(); later(run); };
+$('day').onclick = () => { $('dates').value = 'day'; later(run); }; $('month').onclick = () => { $('dates').value = 'month'; later(run); };
+$('fix').onclick = () => { $('range').hidden = !$('range').hidden; $('fix').setAttribute('aria-expanded', !$('range').hidden); };
+$('sheet').onchange = e => { S.i = +e.target.value; const p = S.per[S.i]; Object.assign(S, { range: p ? p.range : null, id: p ? p.id : 'auto', skip: p ? p.skip : 'auto', back: p ? p.back : new Set(), tab: 'clean' }); $('dates').value = p ? p.dates : 'auto'; later(run); };
+$('auto').onclick = () => { S.range = null; $('rsay').textContent = 'Use 0 if the file has no column names.'; later(fresh); };
+$('range').onsubmit = e => {
+  e.preventDefault(); const head = $('rh').value - 1, first = $('rf').value - 1, last = $('rl').value - 1, n = S.sheets[S.i].grid.length;
+  if (!(first >= 0 && last >= first && last < n && head < first && head >= -1)) { $('rsay').textContent = `Check the row numbers. This sheet ends at row ${num(n)}, and the names must be above the data.`; return; }
+  $('rsay').textContent = 'Done.'; S.range = { head, first, last }; later(fresh);
+};
+async function take(file) {
+  if (!file) return;
+  const fail = t => { $('say').textContent = t + (S.R ? ` Still showing ${S.sample ? 'the sample' : S.name}.` : ''); };
+  if (file.size > 20 * 1048576) return fail(`${file.name} is over 20 MB.`);
+  $('say').textContent = `Cleaning ${file.name}`; $('busy').hidden = false; await new Promise(r => setTimeout(r, 50));
+  try { load(await file.arrayBuffer(), file.name, false); }
+  catch (err) { console.error(err); fail(err.message === 'empty' ? `${file.name} has no table to clean.` : `${file.name} couldn’t be opened. If it has a password, remove it and save it again as .xlsx.`); }
+  $('busy').hidden = true;
+}
+$('file').onchange = e => { take(e.target.files[0]); e.target.value = ''; };
+const app = $('app');
+app.ondragover = e => { e.preventDefault(); app.classList.add('drag'); };
+app.ondragleave = e => { if (!app.contains(e.relatedTarget)) app.classList.remove('drag'); };
+app.ondrop = e => { e.preventDefault(); app.classList.remove('drag'); if (e.dataTransfer.files.length > 1) $('say').textContent = 'One file at a time, please.'; else take(e.dataTransfer.files[0]); };
+const say = (n, one, more) => `${num(n)} ${n === 1 ? one : more}`;
+const wait = t => { $('busy').textContent = t; $('busy').hidden = false; return new Promise(r => requestAnimationFrame(() => setTimeout(r))); };
+async function give(bytes, tail, done) {
+  const filename = (S.name.replace(/\.\w+$/, '') + tail).replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') + '_clean.xlsx';
+  const data = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  if (saver) { try { await saver.save({ filename, data }); $('say').textContent = `Saved ${filename}. ${done}`; } catch { $('say').textContent = 'The file wasn’t saved. Press Download to try again.'; } return; }
+  if (hosted) { $('say').textContent = 'Downloading isn’t available in this view.'; return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); $('say').textContent = `Saved ${filename} to your downloads. ${done}`;
+}
+async function making(f) {
+  $('save').disabled = $('all').disabled = true;
+  try { await f(); } catch (err) { console.error(err); $('say').textContent = 'The Excel file couldn’t be made. Try one sheet at a time.'; }
+  $('save').disabled = $('all').disabled = false; $('busy').hidden = true; $('busy').textContent = 'Working';
+}
+$('save').onclick = () => S.R && making(async () => {
+  await wait('Making your Excel file'); const many = S.sheets.length > 1;
+  await give(makeBook(XLSX, S.R, { rowNo: $('rowno').checked, issues: $('issues').checked, long: S.R.wide && $('long').checked }), many ? ' ' + S.sheets[S.i].name : '', '');
+});
+$('all').onclick = () => making(async () => {
+  const list = [];
+  for (const [i, s] of S.sheets.entries()) { await wait(`Cleaning ${s.name}, ${i + 1} of ${S.sheets.length}`); list.push({ name: s.name, R: i === S.i ? S.R : cleanSheet(s, opts(i)) }); }
+  await wait('Making your Excel file');
+  const n = f => list.reduce((a, x) => a + x.R[f].length, 0), dates = list.filter(x => x.R.dateNote && (S.per[S.sheets.findIndex(s => s.name === x.name)]?.dates || 'auto') === 'auto').map(x => x.name), left = S.sheets.noTable || [];
+  await give(makeAll(XLSX, list, left, { rowNo: $('rowno').checked, issues: $('issues').checked, long: $('long').checked }), '', `${list.length} sheets, ${num(n('keep'))} rows. ${say(n('review'), 'thing needs', 'things need')} checking and ${say(n('removed'), 'row was', 'rows were')} removed.${dates.length ? ` Check the date order in: ${dates.join(', ')}.` : ''}${left.length ? ` Not included, as no table was found: ${left.join(', ')}.` : ''}`);
+});
+if (window.claude?.use) claude.use('downloads').then(d => { saver = d; }).catch(() => {});
+if (window.XLSX) load(sampleBook(), 'sample.xlsx', true); else $('lead').textContent = 'The file reader didn’t load. Check your connection and reload the page.';
+}
+</script></body></html>

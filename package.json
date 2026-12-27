@@ -1,0 +1,9 @@
+{
+  "name": "excel-cleaner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Clean one messy Excel or CSV file in the browser",
+  "license": "UNLICENSED",
+  "scripts": { "test": "node tests/characters.js && node tests/known-answers.js 7" },
+  "devDependencies": { "@e965/xlsx": "0.20.3" }
+}
