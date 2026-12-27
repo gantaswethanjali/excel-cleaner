@@ -2,7 +2,7 @@
 
 Upload a messy Excel or CSV file and get a clean one back, ready for a dashboard. Every change is listed, and the file never leaves your device.
 
-**[Try it live](https://gantaswethanjali.github.io/excel-cleaner/)**
+**[Try it live](https://gantaswethanjali.github.io/excel_cleaner.html)**
 
 ![Excel cleaner showing a cleaned sample sales file](docs/preview.png)
 
